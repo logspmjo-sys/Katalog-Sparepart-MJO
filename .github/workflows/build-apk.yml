@@ -29,7 +29,7 @@ jobs:
           mkdir -p www assets
           cp *.html www/
           npm init -y
-          npm install @capacitor/core @capacitor/cli @capacitor/android @capacitor/assets @capacitor/local-notifications
+          npm install @capacitor/core@8 @capacitor/cli@8 @capacitor/android@8 @capacitor/assets@3 @capacitor/local-notifications@8
           npx cap init "Katalog Sparepart MJO" "com.sparepart.mjo" --web-dir www
           npx cap add android
           npx cap sync android
