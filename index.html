@@ -4,6 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <title>Sparepart MJO - Katalog & Dashboard</title>
+    <link rel="icon" type="image/png" href="https://lh3.googleusercontent.com/d/1v28Q4nIkodWx2Sq5o6i4Bn4-mGyMTj96">
     <style>
         body, html { margin: 0; padding: 0; height: 100%; overflow: hidden; background: #0f172a; }
         iframe { width: 100%; height: 100%; border: none; display: block; }
@@ -28,6 +29,21 @@
         #loadingOverlay p { font-size: 14px; margin: 0; color: #94a3b8; line-height: 1.5; }
         #loadingOverlay .hint { font-size: 12px; color: #64748b; }
         #loadingOverlay.hidden { display: none; }
+        /* Overlay scan pemakaian: halaman scan satu domain di atas iframe GAS,
+           karena kamera tidak bisa dibuka dari dalam iframe GAS. */
+        #scanOverlay {
+            position: fixed; inset: 0; z-index: 20;
+            display: none; background: #fff;
+        }
+        #scanOverlay.tampil { display: block; }
+        #scanFrame { width: 100%; height: 100%; }
+        #btnTutupScan {
+            position: absolute; top: 10px; right: 10px; z-index: 21;
+            border: 0; border-radius: 10px; padding: 10px 16px;
+            background: #dc2626; color: #fff; font-size: 15px; font-weight: 700;
+            font-family: -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+            cursor: pointer; box-shadow: 0 2px 8px rgba(0,0,0,0.3);
+        }
     </style>
 </head>
 <body>
@@ -38,6 +54,11 @@
     </div>
 
     <iframe id="gasFrame" allow="camera; microphone; geolocation" src="https://script.google.com/macros/s/AKfycbxsHJ5RR_Ypu_QaIbVVyyfebksvB_PMu6yaOF6O7JzfUKpYiKwsqb14KUHZnY9pOKpq/exec"></iframe>
+
+    <div id="scanOverlay">
+        <button id="btnTutupScan" type="button">✕ Tutup</button>
+        <iframe id="scanFrame" allow="camera"></iframe>
+    </div>
 
     <script>
       // Sembunyikan overlay begitu iframe selesai load (fallback: window load).
@@ -59,6 +80,33 @@
             hint.textContent = 'Masih memuat… kalau lebih dari 2 menit, coba muat ulang halaman ini.';
           }
         }, 60000);
+      })();
+    </script>
+
+    <script>
+      // Overlay scan: Katalog (di iframe GAS) minta buka, halaman scan minta tutup.
+      (function () {
+        var overlay = document.getElementById('scanOverlay');
+        var frame = document.getElementById('scanFrame');
+        function bukaScan() {
+          frame.src = 'https://katalogspmjo.my.id/scan-pemakaian.html?t=' + Date.now();
+          overlay.classList.add('tampil');
+        }
+        function tutupScan() {
+          overlay.classList.remove('tampil');
+          frame.src = 'about:blank';
+        }
+        document.getElementById('btnTutupScan').addEventListener('click', tutupScan);
+        window.addEventListener('message', function (event) {
+          var data = event.data;
+          if (!data || typeof data.type !== 'string') return;
+          var origin = event.origin || '';
+          if (data.type === 'MJO_OPEN_SCAN') {
+            if (origin === 'https://script.google.com' || /\.googleusercontent\.com$/.test(origin)) bukaScan();
+          } else if (data.type === 'MJO_CLOSE_SCAN') {
+            if (origin === 'https://katalogspmjo.my.id') tutupScan();
+          }
+        });
       })();
     </script>
 
