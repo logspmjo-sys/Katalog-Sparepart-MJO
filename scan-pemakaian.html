@@ -21,8 +21,8 @@
   #btnMulai { background: #16a34a; color: #fff; flex: 1; }
   #btnBerhenti { background: #fff; color: #dc2626; border: 2px solid #fecaca; }
   #manual { display: flex; gap: 8px; margin-bottom: 16px; }
-  #manual input { flex: 1; padding: 12px; font-size: 16px; border: 2px solid #cbd5e1; border-radius: 10px; text-transform: uppercase; }
-  #btnManual { background: #2563eb; color: #fff; }
+  #manual input { flex: 1; min-width: 0; padding: 12px; font-size: 16px; border: 2px solid #cbd5e1; border-radius: 10px; text-transform: uppercase; }
+  #btnManual { background: #2563eb; color: #fff; flex-shrink: 0; }
   h2 { font-size: 16px; margin-bottom: 8px; }
   .item { background: #fff; border-radius: 10px; padding: 12px; margin-bottom: 8px; display: flex; align-items: center; gap: 10px; }
   .item .info { flex: 1; min-width: 0; }
@@ -40,7 +40,6 @@
   #petugasWrap label { display: block; font-size: 13px; font-weight: 700; margin-bottom: 4px; }
   #inputPetugas { width: 100%; padding: 12px; font-size: 16px; border: 2px solid #cbd5e1; border-radius: 10px; }
   #masterStatus { font-size: 13px; color: #64748b; margin-bottom: 12px; }
-  .item .nama.tidak-dikenal { color: #dc2626; font-weight: 700; }
   #hasil { margin-top: 12px; font-size: 13px; white-space: pre-wrap; word-break: break-all; }
 </style>
 </head>
@@ -60,7 +59,7 @@
 </div>
 
 <div id="manual">
-  <input id="inputManual" placeholder="Ketik kode manual, mis. FD002662" autocomplete="off">
+  <input id="inputManual" placeholder="Kode manual, mis. FD002662" autocomplete="off">
   <button id="btnManual">Tambah</button>
 </div>
 
@@ -88,6 +87,7 @@ var detector = null;
 var scanning = false;
 var lastCode = '';
 var lastTime = 0;
+var lastSeen = 0;
 var cart = {}; // kode -> {kode, nama, qty}
 
 var el = function(id) { return document.getElementById(id); };
@@ -136,10 +136,10 @@ function muatMaster() {
       el('masterStatus').textContent = 'Data master termuat: ' + (res.items || []).length + ' material.';
       render();
     } else {
-      el('masterStatus').textContent = 'Master gagal dimuat: ' + ((res && res.error) || 'respons tidak valid') + '. Scan tetap bisa, nama tidak tampil.';
+      el('masterStatus').textContent = 'Master gagal dimuat: ' + ((res && res.error) || 'respons tidak valid') + '. Scan belum bisa menambah barang.';
     }
   }).catch(function(err) {
-    el('masterStatus').textContent = 'Master gagal dimuat: ' + err.message + ' Scan tetap bisa, nama tidak tampil.';
+    el('masterStatus').textContent = 'Master gagal dimuat: ' + err.message + ' Scan belum bisa menambah barang.';
   });
 }
 
@@ -151,6 +151,16 @@ function namaDariMaster(kode) {
 function tambahKode(kode) {
   kode = String(kode || '').trim().toUpperCase();
   if (!kode) return;
+  if (!masterMap) {
+    try { navigator.vibrate && navigator.vibrate([60, 60, 60]); } catch (e) {}
+    setStatus('Data master belum termuat, kode ' + kode + ' tidak ditambahkan. Tunggu master termuat atau muat ulang halaman.', 'err');
+    return;
+  }
+  if (namaDariMaster(kode) === null) {
+    try { navigator.vibrate && navigator.vibrate([60, 60, 60]); } catch (e) {}
+    setStatus('Kode ' + kode + ' tidak dikenal, tidak ditambahkan.', 'err');
+    return;
+  }
   if (cart[kode]) cart[kode].qty += 1;
   else cart[kode] = { kode: kode, qty: 1 };
   beep();
@@ -173,11 +183,7 @@ function render() {
       '<div class="qty"><button data-act="kurang">−</button><div class="n"></div><button data-act="tambah">+</button></div>' +
       '<button class="hapus" data-act="hapus">✕</button>';
     div.querySelector('.kode').textContent = it.kode;
-    var namaEl = div.querySelector('.nama');
-    var namaMaster = namaDariMaster(it.kode);
-    if (!masterMap) namaEl.textContent = '(master gagal dimuat)';
-    else if (namaMaster === null) { namaEl.textContent = 'Kode tidak dikenal'; namaEl.className = 'nama tidak-dikenal'; }
-    else namaEl.textContent = namaMaster || '-';
+    div.querySelector('.nama').textContent = namaDariMaster(it.kode) || '-';
     div.querySelector('.n').textContent = it.qty;
     div.querySelectorAll('button').forEach(function(b) {
       b.addEventListener('click', function() {
@@ -199,16 +205,19 @@ async function loopScan() {
   if (!scanning) return;
   try {
     var codes = await detector.detect(el('video'));
-    if (codes && codes.length) {
-      var raw = codes[0].rawValue || '';
-      var now = Date.now();
-      // Barcode yang sama yang masih di depan kamera tidak dihitung berulang;
-      // jeda 1,5 detik memberi kesempatan scan ulang untuk menambah qty.
-      if (raw && (raw !== lastCode || now - lastTime > 1500)) {
-        lastCode = raw;
-        lastTime = now;
-        tambahKode(raw);
+    var raw = (codes && codes.length) ? (codes[0].rawValue || '') : '';
+    var now = Date.now();
+    if (raw) {
+      // Kode yang sama hanya dihitung lagi setelah barcode sempat hilang
+      // dari kamera (diangkat/dijauhkan), bukan selama masih di depan kamera.
+      if (raw !== lastCode || now - lastSeen > 900) {
+        if (now - lastTime > 700) {
+          lastTime = now;
+          tambahKode(raw);
+        }
       }
+      lastCode = raw;
+      lastSeen = now;
     }
   } catch (e) { /* frame belum siap, lanjut */ }
   if (scanning) requestAnimationFrame(loopScan);
@@ -262,7 +271,14 @@ el('btnManual').addEventListener('click', function() {
 el('inputManual').addEventListener('keydown', function(e) {
   if (e.key === 'Enter') el('btnManual').click();
 });
-el('inputPetugas').value = localStorage.getItem('scanPetugas') || '';
+var petugasParam = new URLSearchParams(window.location.search).get('petugas');
+if (petugasParam) {
+  el('inputPetugas').value = petugasParam;
+  el('inputPetugas').readOnly = true;
+  localStorage.setItem('scanPetugas', petugasParam);
+} else {
+  el('inputPetugas').value = localStorage.getItem('scanPetugas') || '';
+}
 el('inputPetugas').addEventListener('input', function() {
   localStorage.setItem('scanPetugas', el('inputPetugas').value.trim());
 });
@@ -271,13 +287,8 @@ el('btnSelesai').addEventListener('click', function() {
   if (mengirim) return;
   var petugas = el('inputPetugas').value.trim();
   if (!petugas) { setStatus('Isi nama petugas dulu.', 'err'); el('inputPetugas').focus(); return; }
-  var semua = Object.keys(cart).map(function(k) { return cart[k]; });
-  if (!semua.length) { setStatus('Belum ada barang yang discan.', 'err'); return; }
-  var dikenal = semua.filter(function(it) { return !masterMap || namaDariMaster(it.kode) !== null; });
-  var takDikenal = semua.filter(function(it) { return masterMap && namaDariMaster(it.kode) === null; });
-  if (!dikenal.length) { setStatus('Semua kode tidak dikenal, tidak ada yang dikirim.', 'err'); return; }
-  if (!masterMap && !confirm('Data master gagal dimuat, nama barang tidak terverifikasi. Tetap simpan?')) return;
-  if (takDikenal.length && !confirm(takDikenal.length + ' kode tidak dikenal tidak ikut terkirim. Lanjut simpan ' + dikenal.length + ' barang?')) return;
+  var dikenal = Object.keys(cart).map(function(k) { return cart[k]; });
+  if (!dikenal.length) { setStatus('Belum ada barang yang discan.', 'err'); return; }
   mengirim = true;
   el('btnSelesai').disabled = true;
   el('btnSelesai').textContent = 'Menyimpan...';
