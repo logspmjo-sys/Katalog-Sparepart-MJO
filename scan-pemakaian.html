@@ -4,6 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Scan Pemakaian Sparepart</title>
+<link rel="icon" type="image/png" href="https://lh3.googleusercontent.com/d/1v28Q4nIkodWx2Sq5o6i4Bn4-mGyMTj96">
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
   body { font-family: system-ui, -apple-system, sans-serif; background: #f1f5f9; color: #0f172a; padding: 12px; }
@@ -34,6 +35,7 @@
   #kosong { color: #94a3b8; font-size: 14px; padding: 16px 0; text-align: center; }
   #btnSelesai { width: 100%; background: #0f172a; color: #fff; margin-top: 8px; }
   #btnSelesai:disabled { opacity: 0.5; }
+  #btnKembali { width: 100%; background: #fff; color: #0f172a; border: 2px solid #cbd5e1; margin-top: 8px; }
   #petugasWrap { margin-bottom: 12px; }
   #petugasWrap label { display: block; font-size: 13px; font-weight: 700; margin-bottom: 4px; }
   #inputPetugas { width: 100%; padding: 12px; font-size: 16px; border: 2px solid #cbd5e1; border-radius: 10px; }
@@ -73,6 +75,7 @@
 <div id="kosong">Belum ada barang yang discan.</div>
 
 <button id="btnSelesai">Simpan Pemakaian</button>
+<button id="btnKembali">Kembali ke Katalog</button>
 <div id="hasil"></div>
 
 <script>
@@ -304,6 +307,18 @@ el('btnSelesai').addEventListener('click', function() {
     el('btnSelesai').textContent = 'Simpan Pemakaian';
   });
 });
+function kembaliKeKatalog() {
+  berhentiKamera();
+  if (window.parent && window.parent !== window) {
+    window.parent.postMessage({ type: 'MJO_CLOSE_SCAN' }, '*');
+  } else {
+    window.close();
+    setTimeout(function() {
+      setStatus('Tutup tab ini untuk kembali ke Katalog.', 'ok');
+    }, 300);
+  }
+}
+el('btnKembali').addEventListener('click', kembaliKeKatalog);
 window.addEventListener('pagehide', berhentiKamera);
 render();
 muatMaster();
