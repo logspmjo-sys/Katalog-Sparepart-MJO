@@ -88,13 +88,23 @@
       (function () {
         var overlay = document.getElementById('scanOverlay');
         var frame = document.getElementById('scanFrame');
-        function bukaScan() {
-          frame.src = 'https://katalogspmjo.my.id/scan-pemakaian.html?t=' + Date.now();
+        function bukaScan(petugas) {
+          var url = 'https://katalogspmjo.my.id/scan-pemakaian.html?t=' + Date.now();
+          if (petugas) url += '&petugas=' + encodeURIComponent(petugas);
+          frame.src = url;
           overlay.classList.add('tampil');
         }
         function tutupScan() {
+          if (!overlay.classList.contains('tampil')) return;
           overlay.classList.remove('tampil');
           frame.src = 'about:blank';
+          var gas = document.getElementById('gasFrame');
+          if (gas && gas.contentWindow) {
+            gas.contentWindow.postMessage({ type: 'MJO_SCAN_CLOSED' }, '*');
+            for (var i = 0; i < gas.contentWindow.length; i++) {
+              try { gas.contentWindow[i].postMessage({ type: 'MJO_SCAN_CLOSED' }, '*'); } catch (e) {}
+            }
+          }
         }
         document.getElementById('btnTutupScan').addEventListener('click', tutupScan);
         window.addEventListener('message', function (event) {
@@ -102,7 +112,7 @@
           if (!data || typeof data.type !== 'string') return;
           var origin = event.origin || '';
           if (data.type === 'MJO_OPEN_SCAN') {
-            if (origin === 'https://script.google.com' || /\.googleusercontent\.com$/.test(origin)) bukaScan();
+            if (origin === 'https://script.google.com' || /\.googleusercontent\.com$/.test(origin)) bukaScan(data.petugas);
           } else if (data.type === 'MJO_CLOSE_SCAN') {
             if (origin === 'https://katalogspmjo.my.id') tutupScan();
           }
