@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Scan Pemakaian Sparepart</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: system-ui, -apple-system, sans-serif; background: #f1f5f9; color: #0f172a; padding: 12px; }
+  h1 { font-size: 20px; margin-bottom: 4px; }
+  .sub { font-size: 13px; color: #64748b; margin-bottom: 12px; }
+  #videoWrap { position: relative; background: #000; border-radius: 12px; overflow: hidden; aspect-ratio: 4/3; }
+  #video { width: 100%; height: 100%; object-fit: cover; display: block; }
+  #frame { position: absolute; inset: 22% 8%; border: 3px solid #22c55e; border-radius: 12px; pointer-events: none; }
+  #status { margin: 10px 0; padding: 10px 12px; border-radius: 8px; background: #e2e8f0; font-size: 14px; }
+  #status.ok { background: #dcfce7; }
+  #status.err { background: #fee2e2; }
+  .row { display: flex; gap: 8px; margin-bottom: 12px; }
+  button { border: 0; border-radius: 10px; padding: 14px 16px; font-size: 16px; font-weight: 700; cursor: pointer; }
+  #btnMulai { background: #16a34a; color: #fff; flex: 1; }
+  #btnBerhenti { background: #fff; color: #dc2626; border: 2px solid #fecaca; }
+  #manual { display: flex; gap: 8px; margin-bottom: 16px; }
+  #manual input { flex: 1; padding: 12px; font-size: 16px; border: 2px solid #cbd5e1; border-radius: 10px; text-transform: uppercase; }
+  #btnManual { background: #2563eb; color: #fff; }
+  h2 { font-size: 16px; margin-bottom: 8px; }
+  .item { background: #fff; border-radius: 10px; padding: 12px; margin-bottom: 8px; display: flex; align-items: center; gap: 10px; }
+  .item .info { flex: 1; min-width: 0; }
+  .item .kode { font-weight: 800; font-size: 15px; }
+  .item .nama { font-size: 13px; color: #475569; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .qty { display: flex; align-items: center; gap: 6px; }
+  .qty button { width: 40px; height: 40px; padding: 0; font-size: 20px; background: #e2e8f0; }
+  .qty .n { min-width: 34px; text-align: center; font-size: 18px; font-weight: 800; }
+  .hapus { background: none; color: #dc2626; font-size: 20px; padding: 6px; }
+  #kosong { color: #94a3b8; font-size: 14px; padding: 16px 0; text-align: center; }
+  #btnSelesai { width: 100%; background: #0f172a; color: #fff; margin-top: 8px; }
+  #btnSelesai:disabled { opacity: 0.5; }
+  #petugasWrap { margin-bottom: 12px; }
+  #petugasWrap label { display: block; font-size: 13px; font-weight: 700; margin-bottom: 4px; }
+  #inputPetugas { width: 100%; padding: 12px; font-size: 16px; border: 2px solid #cbd5e1; border-radius: 10px; }
+  #masterStatus { font-size: 13px; color: #64748b; margin-bottom: 12px; }
+  .item .nama.tidak-dikenal { color: #dc2626; font-weight: 700; }
+  #hasil { margin-top: 12px; font-size: 13px; white-space: pre-wrap; word-break: break-all; }
+</style>
+</head>
+<body>
+<h1>Scan Pemakaian Sparepart</h1>
+<div class="sub">Arahkan kamera ke barcode kode material. Scan barang yang sama untuk menambah qty.</div>
+
+<div id="videoWrap">
+  <video id="video" autoplay playsinline muted></video>
+  <div id="frame"></div>
+</div>
+<div id="status">Kamera belum menyala. Tap Mulai Kamera.</div>
+
+<div class="row">
+  <button id="btnMulai">Mulai Kamera</button>
+  <button id="btnBerhenti">Berhenti</button>
+</div>
+
+<div id="manual">
+  <input id="inputManual" placeholder="Ketik kode manual, mis. FD002662" autocomplete="off">
+  <button id="btnManual">Tambah</button>
+</div>
+
+<div id="masterStatus">Memuat data master...</div>
+<div id="petugasWrap">
+  <label for="inputPetugas">Nama Petugas</label>
+  <input id="inputPetugas" placeholder="Nama petugas yang memakai" autocomplete="name">
+</div>
+
+<h2>Daftar Pemakaian (<span id="totalItem">0</span> barang, <span id="totalQty">0</span> pcs)</h2>
+<div id="daftar"></div>
+<div id="kosong">Belum ada barang yang discan.</div>
+
+<button id="btnSelesai">Simpan Pemakaian</button>
+<div id="hasil"></div>
+
+<script>
+var API_URL = 'https://script.google.com/macros/s/AKfycbxsHJ5RR_Ypu_QaIbVVyyfebksvB_PMu6yaOF6O7JzfUKpYiKwsqb14KUHZnY9pOKpq/exec';
+var TOKEN = 'ffcb82d8fc1de38fec51459982a3e70bce1b154108b86326';
+var masterMap = null;
+var mengirim = false;
+var stream = null;
+var detector = null;
+var scanning = false;
+var lastCode = '';
+var lastTime = 0;
+var cart = {}; // kode -> {kode, nama, qty}
+
+var el = function(id) { return document.getElementById(id); };
+
+function setStatus(msg, cls) {
+  var s = el('status');
+  s.textContent = msg;
+  s.className = cls || '';
+}
+
+function beep() {
+  try { navigator.vibrate && navigator.vibrate(80); } catch (e) {}
+  try {
+    var ctx = beep.ctx || (beep.ctx = new (window.AudioContext || window.webkitAudioContext)());
+    var o = ctx.createOscillator(), g = ctx.createGain();
+    o.frequency.value = 1200; o.connect(g); g.connect(ctx.destination);
+    g.gain.setValueAtTime(0.15, ctx.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.15);
+    o.start(); o.stop(ctx.currentTime + 0.15);
+  } catch (e) {}
+}
+
+function jsonp(params) {
+  return new Promise(function(resolve, reject) {
+    var cb = 'cb' + Date.now() + Math.floor(Math.random() * 100000);
+    var script = document.createElement('script');
+    var timer = setTimeout(function() { bersih(); reject(new Error('Waktu habis menunggu server.')); }, 30000);
+    function bersih() {
+      clearTimeout(timer);
+      delete window[cb];
+      if (script.parentNode) script.parentNode.removeChild(script);
+    }
+    window[cb] = function(data) { bersih(); resolve(data); };
+    script.onerror = function() { bersih(); reject(new Error('Gagal menghubungi server.')); };
+    var qs = Object.keys(params).map(function(k) { return encodeURIComponent(k) + '=' + encodeURIComponent(params[k]); }).join('&');
+    script.src = API_URL + '?' + qs + '&callback=' + cb;
+    document.body.appendChild(script);
+  });
+}
+
+function muatMaster() {
+  jsonp({ api: 'master', token: TOKEN }).then(function(res) {
+    if (res && res.success) {
+      masterMap = {};
+      (res.items || []).forEach(function(it) { masterMap[it.kode] = it.nama; });
+      el('masterStatus').textContent = 'Data master termuat: ' + (res.items || []).length + ' material.';
+      render();
+    } else {
+      el('masterStatus').textContent = 'Master gagal dimuat: ' + ((res && res.error) || 'respons tidak valid') + '. Scan tetap bisa, nama tidak tampil.';
+    }
+  }).catch(function(err) {
+    el('masterStatus').textContent = 'Master gagal dimuat: ' + err.message + ' Scan tetap bisa, nama tidak tampil.';
+  });
+}
+
+function namaDariMaster(kode) {
+  if (!masterMap) return null;
+  return masterMap[kode] !== undefined ? masterMap[kode] : null;
+}
+
+function tambahKode(kode) {
+  kode = String(kode || '').trim().toUpperCase();
+  if (!kode) return;
+  if (cart[kode]) cart[kode].qty += 1;
+  else cart[kode] = { kode: kode, qty: 1 };
+  beep();
+  render();
+  setStatus('Terbaca: ' + kode + ' (qty ' + cart[kode].qty + ')', 'ok');
+}
+
+function render() {
+  var daftar = el('daftar');
+  daftar.innerHTML = '';
+  var codes = Object.keys(cart);
+  var totalQty = 0;
+  codes.forEach(function(kode) {
+    var it = cart[kode];
+    totalQty += it.qty;
+    var div = document.createElement('div');
+    div.className = 'item';
+    div.innerHTML =
+      '<div class="info"><div class="kode"></div><div class="nama"></div></div>' +
+      '<div class="qty"><button data-act="kurang">−</button><div class="n"></div><button data-act="tambah">+</button></div>' +
+      '<button class="hapus" data-act="hapus">✕</button>';
+    div.querySelector('.kode').textContent = it.kode;
+    var namaEl = div.querySelector('.nama');
+    var namaMaster = namaDariMaster(it.kode);
+    if (!masterMap) namaEl.textContent = '(master gagal dimuat)';
+    else if (namaMaster === null) { namaEl.textContent = 'Kode tidak dikenal'; namaEl.className = 'nama tidak-dikenal'; }
+    else namaEl.textContent = namaMaster || '-';
+    div.querySelector('.n').textContent = it.qty;
+    div.querySelectorAll('button').forEach(function(b) {
+      b.addEventListener('click', function() {
+        var act = b.getAttribute('data-act');
+        if (act === 'tambah') it.qty += 1;
+        if (act === 'kurang') { it.qty -= 1; if (it.qty <= 0) delete cart[kode]; }
+        if (act === 'hapus') delete cart[kode];
+        render();
+      });
+    });
+    daftar.appendChild(div);
+  });
+  el('totalItem').textContent = codes.length;
+  el('totalQty').textContent = totalQty;
+  el('kosong').style.display = codes.length ? 'none' : 'block';
+}
+
+async function loopScan() {
+  if (!scanning) return;
+  try {
+    var codes = await detector.detect(el('video'));
+    if (codes && codes.length) {
+      var raw = codes[0].rawValue || '';
+      var now = Date.now();
+      // Barcode yang sama yang masih di depan kamera tidak dihitung berulang;
+      // jeda 1,5 detik memberi kesempatan scan ulang untuk menambah qty.
+      if (raw && (raw !== lastCode || now - lastTime > 1500)) {
+        lastCode = raw;
+        lastTime = now;
+        tambahKode(raw);
+      }
+    }
+  } catch (e) { /* frame belum siap, lanjut */ }
+  if (scanning) requestAnimationFrame(loopScan);
+}
+
+async function mulaiKamera() {
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    setStatus('Browser memblokir akses kamera di halaman ini (mediaDevices tidak tersedia).', 'err');
+    return;
+  }
+  if (!('BarcodeDetector' in window)) {
+    setStatus('HP/browser ini tidak mendukung BarcodeDetector. Pakai input manual dulu.', 'err');
+    return;
+  }
+  setStatus('Meminta izin kamera...');
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: 'environment' }, audio: false
+    });
+    el('video').srcObject = stream;
+    var formats = ['code_128', 'code_39', 'code_93', 'ean_13', 'ean_8', 'qr_code', 'itf', 'codabar'];
+    try {
+      var supported = await BarcodeDetector.getSupportedFormats();
+      formats = formats.filter(function(f) { return supported.indexOf(f) >= 0; });
+    } catch (e) {}
+    detector = new BarcodeDetector({ formats: formats });
+    scanning = true;
+    setStatus('Kamera menyala. Arahkan ke barcode.', 'ok');
+    loopScan();
+  } catch (err) {
+    setStatus('GAGAL membuka kamera: ' + err.name + ' - ' + err.message, 'err');
+  }
+}
+
+function berhentiKamera() {
+  scanning = false;
+  if (stream) {
+    stream.getTracks().forEach(function(t) { t.stop(); });
+    stream = null;
+  }
+  el('video').srcObject = null;
+  setStatus('Kamera mati.');
+}
+
+el('btnMulai').addEventListener('click', mulaiKamera);
+el('btnBerhenti').addEventListener('click', berhentiKamera);
+el('btnManual').addEventListener('click', function() {
+  tambahKode(el('inputManual').value);
+  el('inputManual').value = '';
+});
+el('inputManual').addEventListener('keydown', function(e) {
+  if (e.key === 'Enter') el('btnManual').click();
+});
+el('inputPetugas').value = localStorage.getItem('scanPetugas') || '';
+el('inputPetugas').addEventListener('input', function() {
+  localStorage.setItem('scanPetugas', el('inputPetugas').value.trim());
+});
+
+el('btnSelesai').addEventListener('click', function() {
+  if (mengirim) return;
+  var petugas = el('inputPetugas').value.trim();
+  if (!petugas) { setStatus('Isi nama petugas dulu.', 'err'); el('inputPetugas').focus(); return; }
+  var semua = Object.keys(cart).map(function(k) { return cart[k]; });
+  if (!semua.length) { setStatus('Belum ada barang yang discan.', 'err'); return; }
+  var dikenal = semua.filter(function(it) { return !masterMap || namaDariMaster(it.kode) !== null; });
+  var takDikenal = semua.filter(function(it) { return masterMap && namaDariMaster(it.kode) === null; });
+  if (!dikenal.length) { setStatus('Semua kode tidak dikenal, tidak ada yang dikirim.', 'err'); return; }
+  if (!masterMap && !confirm('Data master gagal dimuat, nama barang tidak terverifikasi. Tetap simpan?')) return;
+  if (takDikenal.length && !confirm(takDikenal.length + ' kode tidak dikenal tidak ikut terkirim. Lanjut simpan ' + dikenal.length + ' barang?')) return;
+  mengirim = true;
+  el('btnSelesai').disabled = true;
+  el('btnSelesai').textContent = 'Menyimpan...';
+  setStatus('Menyimpan pemakaian...');
+  jsonp({
+    api: 'simpanPemakaian', token: TOKEN, petugas: petugas,
+    items: JSON.stringify(dikenal.map(function(it) { return { kode: it.kode, qty: it.qty }; }))
+  }).then(function(res) {
+    if (res && res.success) {
+      berhentiKamera();
+      cart = {};
+      render();
+      var pesan = 'Tersimpan: ' + res.tersimpan + ' barang oleh ' + petugas + '.';
+      if (res.ditolak && res.ditolak.length) pesan += ' Ditolak server: ' + res.ditolak.join(', ') + '.';
+      el('hasil').textContent = pesan;
+      setStatus(pesan, 'ok');
+    } else {
+      el('hasil').textContent = 'Gagal simpan: ' + ((res && res.error) || 'respons tidak valid');
+      setStatus('Gagal simpan: ' + ((res && res.error) || 'respons tidak valid'), 'err');
+    }
+  }).catch(function(err) {
+    el('hasil').textContent = 'Gagal simpan: ' + err.message;
+    setStatus('Gagal simpan: ' + err.message, 'err');
+  }).then(function() {
+    mengirim = false;
+    el('btnSelesai').disabled = false;
+    el('btnSelesai').textContent = 'Simpan Pemakaian';
+  });
+});
+window.addEventListener('pagehide', berhentiKamera);
+render();
+muatMaster();
+</script>
+</body>
+</html>
