@@ -37,8 +37,12 @@
   #btnSelesai:disabled { opacity: 0.5; }
   #btnKembali { width: 100%; background: #fff; color: #0f172a; border: 2px solid #cbd5e1; margin-top: 8px; }
   #petugasWrap { margin-bottom: 12px; }
+  #saranManual { margin: -8px 0 12px; }
+  .saran { background: #fff; border: 1px solid #cbd5e1; border-radius: 10px; padding: 10px 12px; margin-bottom: 6px; cursor: pointer; }
+  .saran .kode { font-weight: 800; }
+  .saran .nama { font-size: 13px; color: #475569; }
   #petugasWrap label { display: block; font-size: 13px; font-weight: 700; margin-bottom: 4px; }
-  #inputPetugas { width: 100%; padding: 12px; font-size: 16px; border: 2px solid #cbd5e1; border-radius: 10px; }
+  #inputDepartemen, #inputKeterangan { width: 100%; padding: 12px; font-size: 16px; border: 2px solid #cbd5e1; border-radius: 10px; background: #fff; }
   #masterStatus { font-size: 13px; color: #64748b; margin-bottom: 12px; }
   #hasil { margin-top: 12px; font-size: 13px; white-space: pre-wrap; word-break: break-all; }
 </style>
@@ -59,14 +63,17 @@
 </div>
 
 <div id="manual">
-  <input id="inputManual" placeholder="Kode manual, mis. FD002662" autocomplete="off">
+  <input id="inputManual" placeholder="Ketik kode atau nama material" autocomplete="off">
   <button id="btnManual">Tambah</button>
 </div>
+<div id="saranManual"></div>
 
 <div id="masterStatus">Memuat data master...</div>
 <div id="petugasWrap">
-  <label for="inputPetugas">Nama Petugas</label>
-  <input id="inputPetugas" placeholder="Nama petugas yang memakai" autocomplete="name">
+  <label for="inputDepartemen">Departemen / Mesin *</label>
+  <select id="inputDepartemen"><option value="">-- pilih departemen --</option></select>
+  <label for="inputKeterangan" style="margin-top:10px;">Keterangan</label>
+  <input id="inputKeterangan" placeholder="Keperluan, mis. conveyor macet" autocomplete="off">
 </div>
 
 <h2>Daftar Pemakaian (<span id="totalItem">0</span> barang, <span id="totalQty">0</span> pcs)</h2>
@@ -89,6 +96,11 @@ var lastCode = '';
 var lastTime = 0;
 var lastSeen = 0;
 var cart = {}; // kode -> {kode, nama, qty}
+var reqId = buatReqId();
+function buatReqId() {
+  if (window.crypto && crypto.randomUUID) return crypto.randomUUID();
+  return 'req-' + Date.now() + '-' + Math.random().toString(36).slice(2, 12);
+}
 
 var el = function(id) { return document.getElementById(id); };
 
@@ -134,6 +146,10 @@ function muatMaster() {
       masterMap = {};
       (res.items || []).forEach(function(it) { masterMap[it.kode] = it.nama; });
       el('masterStatus').textContent = 'Data master termuat: ' + (res.items || []).length + ' material.';
+      var selDept = el('inputDepartemen');
+      (res.departemen || []).forEach(function(d) {
+        var opt = document.createElement('option'); opt.value = d; opt.textContent = d; selDept.appendChild(opt);
+      });
       render();
     } else {
       el('masterStatus').textContent = 'Master gagal dimuat: ' + ((res && res.error) || 'respons tidak valid') + '. Scan belum bisa menambah barang.';
@@ -262,31 +278,50 @@ function berhentiKamera() {
   setStatus('Kamera mati.');
 }
 
+function tampilSaranManual() {
+  var q = el('inputManual').value.trim().toUpperCase();
+  var box = el('saranManual');
+  box.innerHTML = '';
+  if (!q || !masterMap) return;
+  var cocok = Object.keys(masterMap).filter(function(kode) {
+    return kode.indexOf(q) !== -1 || String(masterMap[kode] || '').toUpperCase().indexOf(q) !== -1;
+  }).slice(0, 8);
+  cocok.forEach(function(kode) {
+    var div = document.createElement('div');
+    div.className = 'saran';
+    div.innerHTML = '<div class="kode"></div><div class="nama"></div>';
+    div.querySelector('.kode').textContent = kode;
+    div.querySelector('.nama').textContent = masterMap[kode] || '-';
+    div.addEventListener('click', function() {
+      tambahKode(kode);
+      el('inputManual').value = '';
+      box.innerHTML = '';
+    });
+    box.appendChild(div);
+  });
+  if (!cocok.length) box.innerHTML = '<div class="saran"><div class="nama">Tidak ada material cocok. Cek lagi kode/namanya.</div></div>';
+}
+el('inputManual').addEventListener('input', tampilSaranManual);
 el('btnMulai').addEventListener('click', mulaiKamera);
 el('btnBerhenti').addEventListener('click', berhentiKamera);
 el('btnManual').addEventListener('click', function() {
   tambahKode(el('inputManual').value);
   el('inputManual').value = '';
+  el('saranManual').innerHTML = '';
 });
 el('inputManual').addEventListener('keydown', function(e) {
   if (e.key === 'Enter') el('btnManual').click();
 });
-var petugasParam = new URLSearchParams(window.location.search).get('petugas');
-if (petugasParam) {
-  el('inputPetugas').value = petugasParam;
-  el('inputPetugas').readOnly = true;
-  localStorage.setItem('scanPetugas', petugasParam);
-} else {
-  el('inputPetugas').value = localStorage.getItem('scanPetugas') || '';
-}
-el('inputPetugas').addEventListener('input', function() {
-  localStorage.setItem('scanPetugas', el('inputPetugas').value.trim());
-});
+var petugasLogin = new URLSearchParams(window.location.search).get('petugas') || localStorage.getItem('scanPetugas') || '';
+if (petugasLogin) localStorage.setItem('scanPetugas', petugasLogin);
 
 el('btnSelesai').addEventListener('click', function() {
   if (mengirim) return;
-  var petugas = el('inputPetugas').value.trim();
-  if (!petugas) { setStatus('Isi nama petugas dulu.', 'err'); el('inputPetugas').focus(); return; }
+  var petugas = petugasLogin;
+  if (!petugas) { setStatus('Petugas tidak terdeteksi. Buka scan dari Katalog sesudah login.', 'err'); return; }
+  var departemen = el('inputDepartemen').value.trim();
+  if (!departemen) { setStatus('Pilih departemen dulu.', 'err'); el('inputDepartemen').focus(); return; }
+  var keterangan = el('inputKeterangan').value.trim();
   var dikenal = Object.keys(cart).map(function(k) { return cart[k]; });
   if (!dikenal.length) { setStatus('Belum ada barang yang discan.', 'err'); return; }
   mengirim = true;
@@ -294,14 +329,17 @@ el('btnSelesai').addEventListener('click', function() {
   el('btnSelesai').textContent = 'Menyimpan...';
   setStatus('Menyimpan pemakaian...');
   jsonp({
-    api: 'simpanPemakaian', token: TOKEN, petugas: petugas,
+    api: 'simpanPemakaian', token: TOKEN, petugas: petugas, departemen: departemen, keterangan: keterangan, reqId: reqId,
     items: JSON.stringify(dikenal.map(function(it) { return { kode: it.kode, qty: it.qty }; }))
   }).then(function(res) {
     if (res && res.success) {
       berhentiKamera();
       cart = {};
+      reqId = buatReqId();
       render();
-      var pesan = 'Tersimpan: ' + res.tersimpan + ' barang oleh ' + petugas + '.';
+      var pesan = res.duplikat
+        ? 'Sudah tersimpan sebelumnya, tidak dicatat dobel.'
+        : 'Tersimpan: ' + res.tersimpan + ' barang untuk ' + departemen + '.';
       if (res.ditolak && res.ditolak.length) pesan += ' Ditolak server: ' + res.ditolak.join(', ') + '.';
       el('hasil').textContent = pesan;
       setStatus(pesan, 'ok');
