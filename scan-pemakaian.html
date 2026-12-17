@@ -42,7 +42,7 @@
   .saran .kode { font-weight: 800; }
   .saran .nama { font-size: 13px; color: #475569; }
   #petugasWrap label { display: block; font-size: 13px; font-weight: 700; margin-bottom: 4px; }
-  #inputDepartemen, #inputKeterangan { width: 100%; padding: 12px; font-size: 16px; border: 2px solid #cbd5e1; border-radius: 10px; background: #fff; }
+  #inputDepartemen, #inputDepartemenLain, #inputKeterangan { width: 100%; padding: 12px; font-size: 16px; border: 2px solid #cbd5e1; border-radius: 10px; background: #fff; }
   #masterStatus { font-size: 13px; color: #64748b; margin-bottom: 12px; }
   #hasil { margin-top: 12px; font-size: 13px; white-space: pre-wrap; word-break: break-all; }
 </style>
@@ -72,6 +72,7 @@
 <div id="petugasWrap">
   <label for="inputDepartemen">Departemen / Mesin *</label>
   <select id="inputDepartemen"><option value="">-- pilih departemen --</option></select>
+  <input id="inputDepartemenLain" placeholder="Tulis departemen lain" autocomplete="off" style="display:none;margin-top:8px;">
   <label for="inputKeterangan" style="margin-top:10px;">Keterangan</label>
   <input id="inputKeterangan" placeholder="Keperluan, mis. conveyor macet" autocomplete="off">
 </div>
@@ -147,9 +148,17 @@ function muatMaster() {
       (res.items || []).forEach(function(it) { masterMap[it.kode] = it.nama; });
       el('masterStatus').textContent = 'Data master termuat: ' + (res.items || []).length + ' material.';
       var selDept = el('inputDepartemen');
-      (res.departemen || []).forEach(function(d) {
-        var opt = document.createElement('option'); opt.value = d; opt.textContent = d; selDept.appendChild(opt);
+      var grupUmum = document.createElement('optgroup'); grupUmum.label = 'Departemen';
+      (res.departemenUmum || []).forEach(function(d) {
+        var opt = document.createElement('option'); opt.value = d; opt.textContent = d; grupUmum.appendChild(opt);
       });
+      selDept.appendChild(grupUmum);
+      var grupMesin = document.createElement('optgroup'); grupMesin.label = 'Mesin';
+      (res.departemen || []).forEach(function(d) {
+        var opt = document.createElement('option'); opt.value = d; opt.textContent = d; grupMesin.appendChild(opt);
+      });
+      selDept.appendChild(grupMesin);
+      var optLain = document.createElement('option'); optLain.value = '__LAINNYA__'; optLain.textContent = 'Lainnya (isi manual)'; selDept.appendChild(optLain);
       render();
     } else {
       el('masterStatus').textContent = 'Master gagal dimuat: ' + ((res && res.error) || 'respons tidak valid') + '. Scan belum bisa menambah barang.';
@@ -312,14 +321,19 @@ el('btnManual').addEventListener('click', function() {
 el('inputManual').addEventListener('keydown', function(e) {
   if (e.key === 'Enter') el('btnManual').click();
 });
-var petugasLogin = new URLSearchParams(window.location.search).get('petugas') || localStorage.getItem('scanPetugas') || '';
-if (petugasLogin) localStorage.setItem('scanPetugas', petugasLogin);
+el('inputDepartemen').addEventListener('change', function() {
+  el('inputDepartemenLain').style.display = this.value === '__LAINNYA__' ? 'block' : 'none';
+  if (this.value === '__LAINNYA__') el('inputDepartemenLain').focus();
+});
+var petugasLogin = new URLSearchParams(window.location.search).get('petugas') || '';
+try { localStorage.removeItem('scanPetugas'); } catch (e) {}
 
 el('btnSelesai').addEventListener('click', function() {
   if (mengirim) return;
   var petugas = petugasLogin;
   if (!petugas) { setStatus('Petugas tidak terdeteksi. Buka scan dari Katalog sesudah login.', 'err'); return; }
   var departemen = el('inputDepartemen').value.trim();
+  if (departemen === '__LAINNYA__') departemen = el('inputDepartemenLain').value.trim();
   if (!departemen) { setStatus('Pilih departemen dulu.', 'err'); el('inputDepartemen').focus(); return; }
   var keterangan = el('inputKeterangan').value.trim();
   var dikenal = Object.keys(cart).map(function(k) { return cart[k]; });
@@ -335,6 +349,7 @@ el('btnSelesai').addEventListener('click', function() {
     if (res && res.success) {
       berhentiKamera();
       cart = {};
+      el('inputKeterangan').value = '';
       reqId = buatReqId();
       render();
       var pesan = res.duplikat
