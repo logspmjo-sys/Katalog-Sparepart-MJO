@@ -30,7 +30,7 @@
   .item .nama { font-size: 13px; color: #475569; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .qty { display: flex; align-items: center; gap: 6px; }
   .qty button { width: 40px; height: 40px; padding: 0; font-size: 20px; background: #e2e8f0; }
-  .qty .n { min-width: 34px; text-align: center; font-size: 18px; font-weight: 800; }
+  .qty .n { width: 54px; min-width: 54px; text-align: center; font-size: 18px; font-weight: 800; }
   .hapus { background: none; color: #dc2626; font-size: 20px; padding: 6px; }
   #kosong { color: #94a3b8; font-size: 14px; padding: 16px 0; text-align: center; }
   #btnSelesai { width: 100%; background: #0f172a; color: #fff; margin-top: 8px; }
@@ -359,7 +359,7 @@ el('btnSelesai').addEventListener('click', function() {
       el('hasil').textContent = pesan;
       setStatus(pesan, 'ok');
     } else {
-      if(res&&res.perluKonfirmasi){ if(confirm(res.error+' Simpan tetap?')){window._konfirmasiMirip=1; el('btnSelesai').click();} } el('hasil').textContent = 'Gagal simpan: ' + ((res && res.error) || 'respons tidak valid');
+      if(res&&res.perluKonfirmasi){ if(confirm(res.error+' Simpan tetap?')){window._konfirmasiMirip=1; setTimeout(function(){el('btnSelesai').disabled=false; el('btnSelesai').click();},100);} } el('hasil').textContent = 'Gagal simpan: ' + ((res && res.error) || 'respons tidak valid');
       setStatus('Gagal simpan: ' + ((res && res.error) || 'respons tidak valid'), 'err');
     }
   }).catch(function(err) {
