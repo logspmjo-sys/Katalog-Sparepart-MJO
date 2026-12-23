@@ -205,11 +205,11 @@ function render() {
     div.className = 'item';
     div.innerHTML =
       '<div class="info"><div class="kode"></div><div class="nama"></div></div>' +
-      '<div class="qty"><button data-act="kurang">−</button><div class="n"></div><button data-act="tambah">+</button></div>' +
+      '<div class="qty"><button data-act="kurang">−</button><input class="n" inputmode="decimal" value="'+String(it.qty).replace('.',',')+'"><button data-act="tambah">+</button></div>' +
       '<button class="hapus" data-act="hapus">✕</button>';
     div.querySelector('.kode').textContent = it.kode;
     div.querySelector('.nama').textContent = namaDariMaster(it.kode) || '-';
-    div.querySelector('.n').textContent = it.qty;
+    div.querySelector('.n').addEventListener('change',function(){var v=parseFloat(this.value.replace(',','.')); if(v>0) it.qty=v; render();});
     div.querySelectorAll('button').forEach(function(b) {
       b.addEventListener('click', function() {
         var act = b.getAttribute('data-act');
@@ -344,7 +344,7 @@ el('btnSelesai').addEventListener('click', function() {
   setStatus('Menyimpan pemakaian...');
   jsonp({
     api: 'simpanPemakaian', token: TOKEN, petugas: petugas, departemen: departemen, keterangan: keterangan, reqId: reqId,
-    items: JSON.stringify(dikenal.map(function(it) { return { kode: it.kode, qty: it.qty }; }))
+    items: JSON.stringify(dikenal.map(function(it) { return { kode: it.kode, qty: it.qty }; })), konfirmasiMirip: window._konfirmasiMirip||''
   }).then(function(res) {
     if (res && res.success) {
       berhentiKamera();
@@ -359,7 +359,7 @@ el('btnSelesai').addEventListener('click', function() {
       el('hasil').textContent = pesan;
       setStatus(pesan, 'ok');
     } else {
-      el('hasil').textContent = 'Gagal simpan: ' + ((res && res.error) || 'respons tidak valid');
+      if(res&&res.perluKonfirmasi){ if(confirm(res.error+' Simpan tetap?')){window._konfirmasiMirip=1; el('btnSelesai').click();} } el('hasil').textContent = 'Gagal simpan: ' + ((res && res.error) || 'respons tidak valid');
       setStatus('Gagal simpan: ' + ((res && res.error) || 'respons tidak valid'), 'err');
     }
   }).catch(function(err) {
