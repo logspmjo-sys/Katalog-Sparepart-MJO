@@ -205,7 +205,7 @@ function render() {
     div.className = 'item';
     div.innerHTML =
       '<div class="info"><div class="kode"></div><div class="nama"></div></div>' +
-      '<div class="qty"><button data-act="kurang">−</button><input class="n" inputmode="decimal" placeholder="0,5" title="Qty, contoh 0,5" oninput="this.value=this.value.replace(/\./g,\',\').replace(/[^0-9,]/g,\'\').replace(/(,.*),/g,\'$1\')" value="'+String(it.qty).replace('.',',')+'"><button data-act="tambah">+</button></div>' +
+      '<div class="qty"><button data-act="kurang">−</button><input class="n" inputmode="decimal" placeholder="0,5" title="Qty, contoh 0,5" oninput="this.value=this.value.replace(/\\./g,\',\').replace(/[^0-9,]/g,\'\').replace(/(,.*),/g,\'$1\')" value="'+String(it.qty).replace('.',',')+'"><button data-act="tambah">+</button></div>' +
       '<button class="hapus" data-act="hapus">✕</button>';
     div.querySelector('.kode').textContent = it.kode;
     div.querySelector('.nama').textContent = namaDariMaster(it.kode) || '-';
