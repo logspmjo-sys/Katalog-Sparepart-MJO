@@ -385,7 +385,7 @@ el('btnSelesai').addEventListener('click', function() {
   if (!glAccount) { setStatus('Isi G/L Account dulu.', 'err'); el('inputGL').focus(); return; }
   var pic = el('inputPIC').value.trim();
   if (!pic) { setStatus('Isi PIC yang ambil barang dulu.', 'err'); el('inputPIC').focus(); return; }
-  var keterangan = el('inputKeterangan').value.trim();
+  var keterangan = el('inputKeterangan').value.trim().toUpperCase();
   var dikenal = Object.keys(cart).map(function(k) { return cart[k]; });
   if (!dikenal.length) { setStatus('Belum ada barang yang discan.', 'err'); return; }
   mengirim = true;
