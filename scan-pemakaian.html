@@ -42,7 +42,7 @@
   .saran .kode { font-weight: 800; }
   .saran .nama { font-size: 13px; color: #475569; }
   #petugasWrap label { display: block; font-size: 13px; font-weight: 700; margin-bottom: 4px; }
-  #inputDepartemen, #inputDepartemenLain, #inputKeterangan, #inputGL, #inputPIC { width: 100%; padding: 12px; font-size: 16px; border: 2px solid #cbd5e1; border-radius: 10px; background: #fff; }
+  #inputDepartemen, #inputDepartemenLain, #inputKeterangan, #inputGL, #inputPIC, #inputAlokasi { width: 100%; padding: 12px; font-size: 16px; border: 2px solid #cbd5e1; border-radius: 10px; background: #fff; }
   #masterStatus { font-size: 13px; color: #64748b; margin-bottom: 12px; }
   #hasil { margin-top: 12px; font-size: 13px; white-space: pre-wrap; word-break: break-all; }
 </style>
@@ -73,6 +73,8 @@
   <label for="inputDepartemen">Cost Center *</label>
   <select id="inputDepartemen"><option value="">-- Pilih Cost Center --</option></select>
   <input id="inputDepartemenLain" placeholder="Tulis Cost Center lain" autocomplete="off" style="display:none;margin-top:8px;">
+  <label for="inputAlokasi" style="margin-top:10px;">Alokasi Lini *</label>
+  <select id="inputAlokasi"><option value="">-- Pilih Alokasi Lini --</option><option>L1</option><option>L3</option><option>L4</option><option>L5</option><option>L7</option><option>L8</option><option>L10</option><option>L11</option><option>PM</option><option>LSP</option><option>DC</option><option>QC</option><option>HC</option><option>ACC</option></select>
   <label for="inputGL" style="margin-top:10px;">G/L Account *</label>
   <input id="inputGL" placeholder="Ketik G/L / keperluan" autocomplete="off">
   <div id="saranGL" style="max-height:320px;overflow-y:auto;-webkit-overflow-scrolling:touch;margin-top:6px;"></div>
@@ -381,6 +383,8 @@ el('btnSelesai').addEventListener('click', function() {
   var departemen = el('inputDepartemen').value.trim();
   if (departemen === '__LAINNYA__') departemen = el('inputDepartemenLain').value.trim();
   if (!departemen) { setStatus('Pilih Cost Center dulu.', 'err'); el('inputDepartemen').focus(); return; }
+  var alokasi = el('inputAlokasi').value.trim();
+  if (!alokasi) { setStatus('Pilih Alokasi Lini dulu.', 'err'); el('inputAlokasi').focus(); return; }
   var glAccount = el('inputGL').value.trim();
   if (!glAccount) { setStatus('Isi G/L Account dulu.', 'err'); el('inputGL').focus(); return; }
   var pic = el('inputPIC').value.trim();
@@ -393,7 +397,7 @@ el('btnSelesai').addEventListener('click', function() {
   el('btnSelesai').textContent = 'Menyimpan...';
   setStatus('Menyimpan pemakaian...');
   jsonp({
-    api: 'simpanPemakaian', token: TOKEN, petugas: pic, pic: pic, recipient: pic, departemen: departemen, costCenter: departemen, glAccount: glAccount, keterangan: keterangan, reqId: reqId,
+    api: 'simpanPemakaian', token: TOKEN, petugas: pic, pic: pic, recipient: pic, departemen: departemen, costCenter: departemen, alokasiLini: alokasi, glAccount: glAccount, keterangan: keterangan, reqId: reqId,
     items: JSON.stringify(dikenal.map(function(it) { return { kode: it.kode, qty: it.qty }; })), konfirmasiMirip: window._konfirmasiMirip||''
   }).then(function(res) {
     if (res && res.success) {
