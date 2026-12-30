@@ -42,7 +42,7 @@
   .saran .kode { font-weight: 800; }
   .saran .nama { font-size: 13px; color: #475569; }
   #petugasWrap label { display: block; font-size: 13px; font-weight: 700; margin-bottom: 4px; }
-  #inputDepartemen, #inputDepartemenLain, #inputKeterangan { width: 100%; padding: 12px; font-size: 16px; border: 2px solid #cbd5e1; border-radius: 10px; background: #fff; }
+  #inputDepartemen, #inputDepartemenLain, #inputKeterangan, #inputGL, #inputPIC { width: 100%; padding: 12px; font-size: 16px; border: 2px solid #cbd5e1; border-radius: 10px; background: #fff; }
   #masterStatus { font-size: 13px; color: #64748b; margin-bottom: 12px; }
   #hasil { margin-top: 12px; font-size: 13px; white-space: pre-wrap; word-break: break-all; }
 </style>
@@ -70,9 +70,14 @@
 
 <div id="masterStatus">Memuat data master...</div>
 <div id="petugasWrap">
-  <label for="inputDepartemen">Lini *</label>
-  <select id="inputDepartemen"><option value="">-- Pilih Lini --</option></select>
-  <input id="inputDepartemenLain" placeholder="Tulis lini lain" autocomplete="off" style="display:none;margin-top:8px;">
+  <label for="inputDepartemen">Cost Center *</label>
+  <select id="inputDepartemen"><option value="">-- Pilih Cost Center --</option></select>
+  <input id="inputDepartemenLain" placeholder="Tulis Cost Center lain" autocomplete="off" style="display:none;margin-top:8px;">
+  <label for="inputGL" style="margin-top:10px;">G/L Account *</label>
+  <input id="inputGL" list="daftarGL" placeholder="Ketik G/L / keperluan" autocomplete="off">
+  <datalist id="daftarGL"></datalist>
+  <label for="inputPIC" style="margin-top:10px;">PIC / Recipient (yang ambil barang) *</label>
+  <input id="inputPIC" placeholder="Nama yang ambil barang" autocomplete="off">
   <label for="inputKeterangan" style="margin-top:10px;">Keterangan</label>
   <input id="inputKeterangan" placeholder="Keperluan, mis. conveyor macet" autocomplete="off">
 </div>
@@ -151,14 +156,13 @@ function muatMaster() {
       (res.items || []).forEach(function(it) { masterMap[it.kode] = it.nama; });
       el('masterStatus').textContent = 'Data master termuat: ' + (res.items || []).length + ' material.';
       var selDept = el('inputDepartemen');
-      var sudahAda = {};
-      (res.departemen || []).concat(res.departemenUmum || []).forEach(function(d) {
-        d = String(d || '').trim();
-        if (!d || sudahAda[d]) return;
-        sudahAda[d] = true;
-        var opt = document.createElement('option'); opt.value = d; opt.textContent = d; selDept.appendChild(opt);
+      (res.costCenters || []).forEach(function(c) {
+        var opt = document.createElement('option'); opt.value = c.label || c.costCenter; opt.textContent = c.label || c.costCenter; selDept.appendChild(opt);
       });
-      var optLain = document.createElement('option'); optLain.value = '__LAINNYA__'; optLain.textContent = 'Lainnya (isi manual)'; selDept.appendChild(optLain);
+      var dl = el('daftarGL');
+      (res.glAccounts || []).forEach(function(g) {
+        var o = document.createElement('option'); o.value = g.label || g.glAccount; dl.appendChild(o);
+      });
       render();
     } else {
       el('masterStatus').textContent = 'Master gagal dimuat: ' + ((res && res.error) || 'respons tidak valid') + '. Scan belum bisa menambah barang.';
@@ -367,7 +371,11 @@ el('btnSelesai').addEventListener('click', function() {
   if (!petugas) { setStatus('Petugas tidak terdeteksi. Buka scan dari Katalog sesudah login.', 'err'); return; }
   var departemen = el('inputDepartemen').value.trim();
   if (departemen === '__LAINNYA__') departemen = el('inputDepartemenLain').value.trim();
-  if (!departemen) { setStatus('Pilih lini dulu.', 'err'); el('inputDepartemen').focus(); return; }
+  if (!departemen) { setStatus('Pilih Cost Center dulu.', 'err'); el('inputDepartemen').focus(); return; }
+  var glAccount = el('inputGL').value.trim();
+  if (!glAccount) { setStatus('Isi G/L Account dulu.', 'err'); el('inputGL').focus(); return; }
+  var pic = el('inputPIC').value.trim();
+  if (!pic) { setStatus('Isi PIC yang ambil barang dulu.', 'err'); el('inputPIC').focus(); return; }
   var keterangan = el('inputKeterangan').value.trim();
   var dikenal = Object.keys(cart).map(function(k) { return cart[k]; });
   if (!dikenal.length) { setStatus('Belum ada barang yang discan.', 'err'); return; }
@@ -376,7 +384,7 @@ el('btnSelesai').addEventListener('click', function() {
   el('btnSelesai').textContent = 'Menyimpan...';
   setStatus('Menyimpan pemakaian...');
   jsonp({
-    api: 'simpanPemakaian', token: TOKEN, petugas: petugas, departemen: departemen, keterangan: keterangan, reqId: reqId,
+    api: 'simpanPemakaian', token: TOKEN, petugas: pic, pic: pic, recipient: pic, departemen: departemen, costCenter: departemen, glAccount: glAccount, keterangan: keterangan, reqId: reqId,
     items: JSON.stringify(dikenal.map(function(it) { return { kode: it.kode, qty: it.qty }; })), konfirmasiMirip: window._konfirmasiMirip||''
   }).then(function(res) {
     if (res && res.success) {
