@@ -396,7 +396,7 @@ el('btnSelesai').addEventListener('click', function() {
   el('btnSelesai').textContent = 'Menyimpan...';
   setStatus('Menyimpan pemakaian...');
   jsonp({
-    api: 'simpanPemakaian', token: TOKEN, petugas: pic, pic: pic, recipient: pic, departemen: departemen, costCenter: departemen, alokasiLini: alokasi, glAccount: glAccount, keterangan: keterangan, reqId: reqId,
+    api: 'simpanPemakaian', token: TOKEN, petugas: petugas, pic: pic, recipient: pic, departemen: departemen, costCenter: departemen, alokasiLini: alokasi, glAccount: glAccount, keterangan: keterangan, reqId: reqId,
     items: JSON.stringify(dikenal.map(function(it) { return { kode: it.kode, qty: it.qty }; })), konfirmasiMirip: window._konfirmasiMirip||''
   }).then(function(res) {
     if (res && res.success) {
