@@ -74,8 +74,8 @@
   <select id="inputDepartemen"><option value="">-- Pilih Cost Center --</option></select>
   <input id="inputDepartemenLain" placeholder="Tulis Cost Center lain" autocomplete="off" style="display:none;margin-top:8px;">
   <label for="inputGL" style="margin-top:10px;">G/L Account *</label>
-  <input id="inputGL" list="daftarGL" placeholder="Ketik G/L / keperluan" autocomplete="off">
-  <datalist id="daftarGL"></datalist>
+  <input id="inputGL" placeholder="Ketik G/L / keperluan" autocomplete="off">
+  <div id="saranGL"></div>
   <label for="inputPIC" style="margin-top:10px;">PIC / Recipient (yang ambil barang) *</label>
   <input id="inputPIC" placeholder="Nama yang ambil barang" autocomplete="off">
   <label for="inputKeterangan" style="margin-top:10px;">Keterangan</label>
@@ -159,10 +159,7 @@ function muatMaster() {
       (res.costCenters || []).forEach(function(c) {
         var opt = document.createElement('option'); opt.value = c.label || c.costCenter; opt.textContent = c.label || c.costCenter; selDept.appendChild(opt);
       });
-      var dl = el('daftarGL');
-      (res.glAccounts || []).forEach(function(g) {
-        var o = document.createElement('option'); o.value = g.label || g.glAccount; dl.appendChild(o);
-      });
+      window._glAccounts = res.glAccounts || [];
       render();
     } else {
       el('masterStatus').textContent = 'Master gagal dimuat: ' + ((res && res.error) || 'respons tidak valid') + '. Scan belum bisa menambah barang.';
@@ -348,6 +345,18 @@ function tampilSaranManual() {
   if (!cocok.length) box.innerHTML = '<div class="saran"><div class="nama">Tidak ada material cocok. Cek lagi kode/namanya.</div></div>';
 }
 el('inputManual').addEventListener('input', tampilSaranManual);
+el('inputGL').addEventListener('input', function() {
+  var q = this.value.trim().toUpperCase();
+  var box = el('saranGL'); box.innerHTML = '';
+  if (!q) return;
+  (window._glAccounts || []).filter(function(g){ return String(g.label||'').toUpperCase().indexOf(q) !== -1; }).slice(0,8).forEach(function(g){
+    var div = document.createElement('div'); div.className = 'saran';
+    div.innerHTML = '<div class="kode"></div>';
+    div.querySelector('.kode').textContent = g.label;
+    div.addEventListener('click', function(){ el('inputGL').value = g.label; box.innerHTML=''; });
+    box.appendChild(div);
+  });
+});
 el('btnMulai').addEventListener('click', mulaiKamera);
 el('btnBerhenti').addEventListener('click', berhentiKamera);
 el('btnManual').addEventListener('click', function() {
