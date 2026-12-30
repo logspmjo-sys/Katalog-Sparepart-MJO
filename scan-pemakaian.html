@@ -369,7 +369,7 @@ el('btnManual').addEventListener('click', function() {
 el('inputManual').addEventListener('keydown', function(e) {
   if (e.key === 'Enter') el('btnManual').click();
 });
-el('inputDepartemen').addEventListener('change', function() {
+el('inputDepartemen').addEventListener('change', function() { var dept=(this.value.split(' - ').pop()||'').trim(); el('inputAlokasi').value = dept==='PM' ? '' : dept;
   el('inputDepartemenLain').style.display = this.value === '__LAINNYA__' ? 'block' : 'none';
   if (this.value === '__LAINNYA__') el('inputDepartemenLain').focus();
 });
@@ -383,8 +383,7 @@ el('btnSelesai').addEventListener('click', function() {
   var departemen = el('inputDepartemen').value.trim();
   if (departemen === '__LAINNYA__') departemen = el('inputDepartemenLain').value.trim();
   if (!departemen) { setStatus('Pilih Cost Center dulu.', 'err'); el('inputDepartemen').focus(); return; }
-  var alokasi = el('inputAlokasi').value.trim();
-  if (!alokasi) { setStatus('Pilih Alokasi Lini dulu.', 'err'); el('inputAlokasi').focus(); return; }
+  var alokasi = el('inputAlokasi').value.trim() || (departemen.split(' - ').pop() || '').trim();
   var glAccount = el('inputGL').value.trim();
   if (!glAccount) { setStatus('Isi G/L Account dulu.', 'err'); el('inputGL').focus(); return; }
   var pic = el('inputPIC').value.trim();
